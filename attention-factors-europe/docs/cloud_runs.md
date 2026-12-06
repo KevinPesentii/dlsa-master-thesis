@@ -1301,3 +1301,76 @@ reproduces its `oos_daily.csv` within 1e-6, then writes `runs/_matrix/review_t1/
 the five-seed `avg_l1` book, the rule of thesis_v3's ensembles, metrics at 5bp / 1bp) and the daily series.
 `--models attention` builds the attention books now, before tier 1 has run. It has not yet run on real data (written
 2026-11-26 without the data at hand); its member check is the test.
+
+## 26. PCA lookback windows, US, K = 15 and 30 (2026-12-03)
+
+`configs/exp_pca_window_matrix.yaml` (out dir `runs/_matrix/exp_pca_window`; nothing else is touched): PCA + LongConv
+with the stage-one lookback L (the correlation PCA window and the loading regression together) at 63, 126, 252 and 504
+days, US only, K = 15 and 30, seeds 0-4, 1998-2021, each K on its thesis_v3 PCA headline values. 44 jobs: 4 stage ones
+(L = 252 is thesis_v3's own `pca_us` prep) and 40 runs. The L = 252 rows are thesis_v3's `us_pca_longconv_perk_K15` /
+`_K30` rerun on this machine, the baseline the other windows are read against. Background research asked after every
+thesis_v3 row had been seen: not a thesis row, selects nothing (CLAUDE.md, "PCA lookback windows"). Same code and data as
+thesis_v3 plus this matrix and its three stage-one configs; the bundle's `afe_data.tar` and `SHA256SUMS` unchanged.
+
+**Size**, from thesis_v3's logged times (`runs/_matrix/thesis_v3/ledger.jsonl`, m7i.24xlarge, 46 jobs x 2 threads): a
+US K = 30 PCA row 47.0-49.7 minutes, a K = 15 row 23.8-25.9; the window does not change the policy's work (the
+stage-two batch is the same size). 20 x 48.2 + 20 x 24.9 minutes = **24.4 process-hours**. A US stage one with every K
+took 8.8 minutes on an m7i (log of 2026-11-26) and needs 10-11 GB; the four build at once, before any run (the smoke
+builds them, the run then skips them). Disk: four stage ones of about 6 GB each.
+
+**Machine**, wall time from a longest-first schedule of those times (K = 30 rows carry `cost_scale: 2.0` so they start
+first), plus 0.75 h of setup, smoke (the four stage ones) and packing at the same price. Prices: AWS price file of
+2026-12-01 (eu-north-1, Linux, on-demand) and the AWS Spot feed read 2026-12-03 (unchanged since 2026-11-21, so possibly
+stale: read the console).
+
+| machine | --jobs | runs | total | on-demand | Spot |
+|---|---|---|---|---|---|
+| c7i.8xlarge (32 vCPU, 64 GiB) | 15 | 1.65 h | 2.4 h | $1.53/h, about $3.7 | $0.45/h, about $1.1 |
+| **c7i.12xlarge (48 vCPU, 96 GiB)** | **23** | **1.2 h** | **2.0 h** | **$2.29/h, about $4.6** | **$0.56/h, about $1.1** |
+| m7i.12xlarge (48 vCPU, 192 GiB) | 23 | 1.2 h | 2.0 h | $2.57/h, about $5.1 | $0.90/h, about $1.8 |
+| c7i.16xlarge (64 vCPU, 128 GiB) | 31 | 0.85 h | 1.6 h | $3.06/h, about $4.9 | $0.82/h, about $1.3 |
+| c7i.24xlarge (96 vCPU, 192 GiB) | 46 | 0.8 h | 1.55 h | $4.59/h, about $7.1 | $0.85/h, about $1.3 |
+| m7i.24xlarge (96 vCPU, 384 GiB) | 46 | 0.8 h | 1.55 h | $5.14/h, about $8.0 | $0.96/h, about $1.5 |
+
+Choice: **c7i.12xlarge, Spot, persistent, interruption behaviour Stop** (section 18), on-demand if Spot capacity is
+refused; Ubuntu 24.04 LTS, eu-north-1, 60 GiB gp3 root volume, encrypted. It ran the section 24 matrix. With 23 slots the
+20 K = 30 rows and three K = 15 rows start together and the other K = 15 rows fill the slots as they free up. Memory: 23 x
+3 GB runs, or four 10-11 GB stage ones, fit its 82 GB budget. The baseline is rerun on the same machine, so the comparison
+does not depend on c7i reproducing thesis_v3's m7i rows; whether it does is read off the L = 252 rows. AMD (c7a) is cheaper
+on Spot but further from thesis_v3's machine; not chosen.
+
+On the laptop, from the branch, committed and pushed (the dry run must say 44 jobs):
+
+```powershell
+cd C:\Users\henri\Desktop\SSE\masterThesis\Code\dlsa-pcawin\attention-factors-europe
+$env:PYTHONPATH = "src"; $PY = "C:\Users\henri\miniconda3\envs\afe\python.exe"
+& $PY -m pytest -q tests\test_exp_pca_window.py                                                  # "11 passed"
+& $PY scripts\run_matrix.py --matrix configs\exp_pca_window_matrix.yaml --dry-run --jobs 23 | Select-Object -First 1
+                                                                                                 # "44 jobs in the matrix, 44 to run ..."
+```
+
+Data: `runs/_bundle/exp_pca_window` (`afe_data.tar` and `SHA256SUMS` of the thesis_v3 bundle, and a `COMMIT` file naming
+this branch and commit). Upload them with `scp` (or the `sftp reput` loop of section 25 if the upload resets).
+
+On the machine, clone, `sha256sum -c` and `cloud_setup.sh` as in `docs/rerun_thesis_v3.md` section 4, then:
+
+```bash
+cd ~/dlsa/attention-factors-europe; PY=~/afe-venv/bin/python
+$PY -m pytest --version || ~/afe-venv/bin/pip install -q pytest
+$PY -m pytest -q tests/test_exp_pca_window.py                                     # "11 passed"
+$PY scripts/run_matrix.py --matrix configs/exp_pca_window_matrix.yaml --dry-run --jobs 23 | head -1   # 44 jobs
+$PY scripts/run_matrix.py --matrix configs/exp_pca_window_matrix.yaml --smoke --jobs 8   # builds the four stage ones; "0 failed"
+bash scripts/spot_resume.sh install configs/exp_pca_window_matrix.yaml --jobs 23 --threads 2
+bash scripts/spot_resume.sh status                                                 # "active (running)"
+tail -f runs/exp_pca_window_console.log
+```
+
+At the end the service writes the summaries, runs the output check into `runs/exp_pca_window_outputs.txt` ("44 jobs checked,
+0 with problems"), packs the matrix directory and every run directory into `~/exp_pca_window.tgz` with its sha256, and
+shuts the machine down. Fetch as in section 25 (into this worktree), then cancel the Spot request (terminate), check
+EC2 -> Volumes and Snapshots (licensed data on the disk), and release the Elastic IP if one was associated.
+
+What to read: `summary_by_spec.csv`, each `_cw<L>` row against the L = 252 row of the same K (same seeds, same machine),
+paired by seed; the L = 252 rows against thesis_v3's for the reproduction. A run's `metrics.json` names its stage one
+(`factor_model: pca_cov<L>_loadings<L>`). A row's log prints the tradable names a day per year: a longer L keeps entrants
+out of the PCA set for longer, so it also trades fewer names, part of what the window changes.

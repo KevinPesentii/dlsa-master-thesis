@@ -252,6 +252,14 @@ weaken a test to make code pass.
   holds `sample.universe_size` in `fixed` (no earlier search does). Headline values sit in blocks copied from
   thesis_v3's resolved configs. DIAGNOSTIC rows, never a headline value. Results in `runs/_matrix/review_t1`,
   `review_t2`, `review_t3`; docs/cloud_runs.md section 25.
+- PCA lookback windows (2026-12-03, Henrik, AFTER every thesis_v3 row had been seen): BACKGROUND RESEARCH, not a thesis
+  row. `configs/exp_pca_window_matrix.yaml`, US only, PCA + LongConv only, K = 15 and 30, seeds 0-4, 1998-2021, each K
+  on its thesis_v3 PCA headline values (no search per window). One knob, the stage-one lookback L = `factors.cov_window`
+  = `factors.loading_window` (the loadings are regressed on the last loading_window days of the PCA window, so the two
+  move together): 63, 126, 504 (`configs/us_pca_stage1_cw<L>.yaml` -> `data/us/shared/pca_cw<L>`) against 252, which
+  is thesis_v3's own row rerun on the same machine. L = 504 starts training in 1991 (`sample.data_start`: the data
+  begin in 1989), so its 1998 model has 7 years. Selects nothing, never a headline value. Results in
+  `runs/_matrix/exp_pca_window`; docs/cloud_runs.md section 26.
 
 ## Trading costs: limits, not replication
 

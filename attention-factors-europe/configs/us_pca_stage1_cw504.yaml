@@ -1,0 +1,34 @@
+# PCA stage one with a 504-day lookback, for configs/exp_pca_window_matrix.yaml (2026-12-03, background research,
+# not a thesis row). configs/us_pca_longconv.yaml with cov_window AND loading_window 504 (one lookback for the whole
+# stage one; pca_factors regresses the loadings on the last loading_window days of the PCA window, so
+# loading_window <= cov_window) and its own out_dir; data, sample, K list and return_gaps unchanged.
+# A name needs 504 clean days to enter the PCA set, so the window also moves how many names trade.
+# 504 days needs two years before the first PCA date; data begins Jan 1989 (history_start, only 1989.parquet
+# is shipped), so the first PCA date is the last trading day of 1990 and the rows set sample.data_start 1991-01-01:
+# the 1998 model trains on 1991-1997 (7 years), every later year on its full 8.
+# Read only by the prep job (scripts/build_pca_residuals.py); the rows keep configs/us_pca_longconv.yaml as base.
+#   python scripts/build_pca_residuals.py --config configs/us_pca_stage1_cw504.yaml
+
+market: us
+data:
+  dir: data/us/shared
+  return_gaps: closed
+  history_start: 1989-01-01
+  raw_daily_dir: data/us/shared/raw/crsp_daily
+sample:
+  start: 1998-01-01
+  end: 2021-12-31
+factors:
+  kind: pca
+  n_factors:
+  - 1
+  - 3
+  - 5
+  - 8
+  - 10
+  - 15
+  - 30
+  - 100
+  cov_window: 504
+  loading_window: 504
+  out_dir: data/us/shared/pca_cw504

@@ -1,0 +1,114 @@
+# PCA lookback-window experiment (2026-12-03, Henrik): background research, NOT a thesis row. US only, PCA + LongConv
+# only, K = 15 and K = 30, seeds 0-4, 1998-2021, the same code, data bundle (thesis_v3's afe_data.tar and SHA256SUMS)
+# and rules as thesis_v3; every return after 5bp / 1bp. Asked after every thesis_v3 row had been seen. It selects
+# nothing and never replaces a headline value.
+#
+# One knob: the stage-one lookback L, i.e. factors.cov_window (the correlation PCA window) AND factors.loading_window
+# (the loading regression) together, L = 63, 126, 252, 504. 252 is the thesis (configs/us_pca_longconv.yaml).
+# pca_factors regresses the loadings on the last loading_window days of the PCA window, so loading_window <= cov_window
+# and the two move as one. Each L has its own stage one (configs/us_pca_stage1_cw<L>.yaml -> data/us/shared/pca_cw<L>);
+# 252 is thesis_v3's own prep, so its rows are thesis_v3's us_pca_longconv_perk_K15 / _K30 rerun on this machine:
+# the windows are compared with them, not with thesis_v3's numbers (another machine moves a row like another seed),
+# and they double as a reproduction check of thesis_v3.
+#
+# The policy keeps the PCA headline values of each K (thesis_v3's us_pcaq_K15 / us_pcaq_K30 winners, tuned at
+# L = 252: no new search per window, so the comparison leans towards 252). The blocks are `matrix.hyper.values` of
+# runs/_matrix/thesis_v3/configs/us_pca_longconv_perk_K<K>.yaml (as configs/review_t1_matrix.yaml).
+#
+# L = 504: the data begin in January 1989 (only raw 1989 is shipped), so the first PCA date is the last trading day of
+# 1990; its rows set sample.data_start 1991-01-01, so the 1998 model trains on 1991-1997 (7 years) and every later
+# year on 8. A longer L also keeps a name out of the PCA set (and the book) until it has L clean days.
+#
+#   python scripts/run_matrix.py --matrix configs/exp_pca_window_matrix.yaml --dry-run --jobs 23
+#   python scripts/run_matrix.py --matrix configs/exp_pca_window_matrix.yaml --smoke --jobs 8
+#   bash scripts/spot_resume.sh install configs/exp_pca_window_matrix.yaml --jobs 23 --threads 2
+# How to run it: docs/cloud_runs.md section 26. Out dir runs/_matrix/exp_pca_window. Do not edit after the run starts.
+
+name: exp_pca_window
+
+sets:
+  seeds5: [0, 1, 2, 3, 4]
+  K15: [15]
+  K30: [30]
+
+blocks:
+  v3_us_pca_K15:                 # thesis_v3 us_pca_longconv_perk_K15: us_pcaq_K15 winner sobol-187 (validation net SR 7.282)
+    policy.residual_window: fixed
+    policy.input: cumulative
+    policy.input_scale: 1.99
+    training.batch_days: 125
+    policy.input_normalise: none
+    policy.hidden: 32
+    policy.dropout: 0.2
+    training.epochs: 20
+    policy.layers: 1
+    training.lr: 0.00428
+    training.weight_decay: 0.462
+    policy.kernel_init: geom_decay
+    policy.lambda_squash: 0.00195
+  v3_us_pca_K30:                 # thesis_v3 us_pca_longconv_perk_K30: us_pcaq_K30 winner sobol-136 (validation net SR 7.196)
+    policy.residual_window: fixed
+    policy.input: cumulative
+    policy.input_scale: 157.0
+    training.batch_days: 125
+    policy.input_normalise: none
+    policy.hidden: 64
+    policy.dropout: 0.2
+    training.epochs: 20
+    policy.layers: 1
+    training.lr: 0.000317
+    training.weight_decay: 0.368
+    policy.kernel_init: random
+    policy.lambda_squash: 0.000463
+  cw63:
+    factors.out_dir: data/us/shared/pca_cw63
+    factors.cov_window: 63   # documents the window; the runner takes both from the stage one's meta.json
+    factors.loading_window: 63
+  cw126:
+    factors.out_dir: data/us/shared/pca_cw126
+    factors.cov_window: 126   # documents the window; the runner takes both from the stage one's meta.json
+    factors.loading_window: 126
+  cw504:
+    factors.out_dir: data/us/shared/pca_cw504
+    factors.cov_window: 504   # documents the window; the runner takes both from the stage one's meta.json
+    factors.loading_window: 504
+    sample.data_start: 1991-01-01
+
+prep:                            # PCA stage ones on the shipped data; skipped when `done` exists
+  pca_us:                        # L = 252: thesis_v3's prep, same config and out dir
+    script: scripts/build_pca_residuals.py
+    config: configs/us_pca_longconv.yaml
+    done: data/us/shared/pca_l252/meta.json
+    mem_gb: 10
+    cost: 60
+  pca_us_cw63:
+    script: scripts/build_pca_residuals.py
+    config: configs/us_pca_stage1_cw63.yaml
+    done: data/us/shared/pca_cw63/meta.json
+    mem_gb: 10
+    cost: 60
+  pca_us_cw126:
+    script: scripts/build_pca_residuals.py
+    config: configs/us_pca_stage1_cw126.yaml
+    done: data/us/shared/pca_cw126/meta.json
+    mem_gb: 10
+    cost: 60
+  pca_us_cw504:
+    script: scripts/build_pca_residuals.py
+    config: configs/us_pca_stage1_cw504.yaml
+    done: data/us/shared/pca_cw504/meta.json
+    mem_gb: 11
+    cost: 60
+
+specs:
+  # --- L = 252: thesis_v3's rows, rerun on this machine (baseline and reproduction check) ---------------------
+  - {name: us_pca_longconv_perk_K30, group: baseline, runner: pca, config: configs/us_pca_longconv.yaml, K: K30, seeds: seeds5, use: [v3_us_pca_K30], after: pca_us, cost_scale: 2.0}
+  - {name: us_pca_longconv_perk_K15, group: baseline, runner: pca, config: configs/us_pca_longconv.yaml, K: K15, seeds: seeds5, use: [v3_us_pca_K15], after: pca_us}
+
+  # --- other lookbacks, same values -------------------------------------------------------------------------
+  - {name: us_pca_longconv_perk_K30_cw63, group: window, runner: pca, config: configs/us_pca_longconv.yaml, K: K30, seeds: seeds5, use: [v3_us_pca_K30, cw63], after: pca_us_cw63, cost_scale: 2.0}
+  - {name: us_pca_longconv_perk_K15_cw63, group: window, runner: pca, config: configs/us_pca_longconv.yaml, K: K15, seeds: seeds5, use: [v3_us_pca_K15, cw63], after: pca_us_cw63}
+  - {name: us_pca_longconv_perk_K30_cw126, group: window, runner: pca, config: configs/us_pca_longconv.yaml, K: K30, seeds: seeds5, use: [v3_us_pca_K30, cw126], after: pca_us_cw126, cost_scale: 2.0}
+  - {name: us_pca_longconv_perk_K15_cw126, group: window, runner: pca, config: configs/us_pca_longconv.yaml, K: K15, seeds: seeds5, use: [v3_us_pca_K15, cw126], after: pca_us_cw126}
+  - {name: us_pca_longconv_perk_K30_cw504, group: window, runner: pca, config: configs/us_pca_longconv.yaml, K: K30, seeds: seeds5, use: [v3_us_pca_K30, cw504], after: pca_us_cw504, cost_scale: 2.0}
+  - {name: us_pca_longconv_perk_K15_cw504, group: window, runner: pca, config: configs/us_pca_longconv.yaml, K: K15, seeds: seeds5, use: [v3_us_pca_K15, cw504], after: pca_us_cw504}
