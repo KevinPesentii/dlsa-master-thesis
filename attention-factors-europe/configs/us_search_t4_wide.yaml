@@ -1,0 +1,84 @@
+# A wider version of configs/us_search_t4_quick.yaml, US only, K = 30 (configs/search_wide_k30_matrix.yaml).
+# Asked 2026-12-07 (Henrik), AFTER every thesis_v3 row had been seen: BACKGROUND RESEARCH, not a thesis row. It
+# selects nothing for the thesis; its winner's rows are compared with the US K = 30 headline values (thesis_v3's
+# us_attention_t4q_K30) run the same way beside them, and never replace them.
+# Same window (fit 1990-1995, net Sharpe on 1996-1997), model v2, same rule (best mean validation net Sharpe of the
+# finalists on seeds 0-2), one LongConv layer. 512 points, twice the quick search's 256 (asked 2026-12-07, before
+# anything ran): the space has more room, and on 44 workers 512 points add ~0.6 h of wall over 256. A Sobol draw of
+# 512 starts with the draw of 256, so sobol-0..255 are the 256-point search of this space.
+#
+# Why wider: thesis_v3's US K = 30 winner (us_t4q_K30, sobol-076, validation net SR 8.41) sits on or near the edge
+# of the quick space in four dimensions: policy.hidden 64 (the largest choice), training.epochs 10 (the smallest),
+# model.lambda_ridge 2.02e-5 (0.3 decades from the floor) and policy.lambda_squash 0.0068 (0.2 decades from the
+# ceiling). The US PCA K = 30 winner (us_pcaq_K30, sobol-136) also took hidden 64, and its learning rate 3.17e-4
+# sits at the floor of the same lr range. So:
+#   - each of those four dimensions is extended past the edge it sat on;
+#   - every other log range is widened by about a decade (lambda_var 0.01-1000 covers review tier 1's sweep);
+#   - dropout gets 0.4 and 0.5, embedding_dim 8 and 128 (both ends: the winner took the middle).
+# Held as in the quick search: layers 1, batch_days {63, 125, 250}, input_normalise {none, window_vol},
+# kernel_init {geom_decay, random}, residual_lookback 30 (fixed), K = 30.
+# The draw is a new one: with other ranges and choices sobol-i is NOT the quick search's sobol-i (no reproduction
+# check by cid, unlike search_t4q / review_t3). The quick winner travels as the named finalist v3_headline instead.
+# Compute and machine: docs/cloud_runs.md section 27.
+# Written 2026-12-07, before this search ran. Do not edit it after the run has started.
+#   python scripts/search_validation.py --config configs/us_search_t4_wide.yaml --stage select
+
+base_config: configs/us_replication.yaml   # everything not listed below comes from here
+K: 30                         # scripts/run_matrix.py passes --K
+first_oos_year: 1998          # first training window = [first_oos_year - window_years, first_oos_year)
+validation_years: 2           # its last two years
+eval_epochs: [5, 10, 20, 30, 45] # extra points on each learning curve (5 added: epochs now start at 3)
+
+search:
+  n_points: 512
+  sobol_seed: 0
+  seed: 0
+  space:                      # quick search's range in brackets
+    objective.lambda_var: {log: [0.01, 1000]}                 # [0.1, 300]
+    policy.input_scale: {log: [0.1, 1000]}                    # [0.3, 300]
+    model.score_std_target: {log: [0.1, 10], "off": 0.25}     # [0.3, 3], off 0.25
+    model.lambda_ridge: {log: [1.0e-7, 1.0e-2]}               # [1e-5, 1e-2]; winner 2.02e-5
+    training.batch_days: {choice: [63, 125, 250]}             # unchanged
+    policy.input_normalise: {choice: [none, window_vol]}      # unchanged
+    policy.hidden: {choice: [16, 32, 64, 128, 256]}           # [16, 32, 64]; winner 64
+    policy.dropout: {choice: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]}  # [0, 0.1, 0.2, 0.3]
+    model.embedding_dim: {choice: [8, 16, 32, 64, 128]}       # [16, 32, 64]
+    training.epochs: {choice: [3, 5, 10, 20, 30, 45, 60]}     # [10, 20, 30, 45, 60]; winner 10
+    policy.layers: {choice: [1]}                              # one layer, as the quick search
+    training.lr: {log: [1.0e-4, 1.0e-1]}                      # [3e-4, 3e-2]; PCA winner 3.17e-4
+    training.weight_decay: {log: [1.0e-3, 1.0]}               # [5e-3, 0.5]
+    policy.kernel_init: {choice: [geom_decay, random]}        # unchanged
+    policy.lambda_squash: {log: [1.0e-5, 1.0e-1]}             # [1e-4, 1e-2]; winner 0.0068
+
+fixed:                        # held for every candidate: model v2, as configs/us_search_t4_quick.yaml
+  policy.residual_window: fixed
+  policy.input: cumulative
+  model.level_hidden: 0
+  features.timing: asof
+  features.include_cross_sectional_median: false
+  features.include_risk_free: false
+  data.returns_history: true
+  policy.residual_lookback: 30
+
+# The best 10 points, the paper's Table 4 (`base`) and the thesis_v3 headline on seeds 0-2; the winner is the best
+# MEAN validation net Sharpe. selected.yaml = base config + the winner's values.
+finalists:
+  top: 10
+  seeds: [0, 1, 2]
+  extra:
+    v3_headline:              # thesis_v3 us_attention_t4q_K30: us_t4q_K30 winner sobol-076 (validation net SR 8.410)
+      objective.lambda_var: 10.5
+      policy.input_scale: 39.4
+      model.score_std_target: 0.837
+      model.lambda_ridge: 2.02e-05
+      training.batch_days: 125
+      policy.input_normalise: window_vol
+      policy.hidden: 64
+      policy.dropout: 0.1
+      model.embedding_dim: 32
+      training.epochs: 10
+      policy.layers: 1
+      training.lr: 0.0085
+      training.weight_decay: 0.0453
+      policy.kernel_init: geom_decay
+      policy.lambda_squash: 0.0068

@@ -1374,3 +1374,162 @@ What to read: `summary_by_spec.csv`, each `_cw<L>` row against the L = 252 row o
 paired by seed; the L = 252 rows against thesis_v3's for the reproduction. A run's `metrics.json` names its stage one
 (`factor_model: pca_cov<L>_loadings<L>`). A row's log prints the tradable names a day per year: a longer L keeps entrants
 out of the PCA set for longer, so it also trades fewer names, part of what the window changes.
+
+## 27. A wide quick search at K = 30, US, and its winner on two seeds against the headline (2026-12-07)
+
+`configs/search_wide_k30_matrix.yaml` (out dir `runs/_matrix/search_wide`; nothing else is touched). Background research
+asked after every thesis_v3 row had been seen (CLAUDE.md, "Wide search"): selects nothing, never a headline value. Same
+code and data as thesis_v3 plus this matrix and its search config; the bundle's `afe_data.tar` and `SHA256SUMS` unchanged.
+Run with `--split-years`: 101 jobs (the search, 4 runs x 24 year jobs, 4 merges):
+
+- **Search** `us_wide_K30`: `configs/us_search_t4_wide.yaml`, the quick search (section 20) on the same window (fit
+  1990-1995, net Sharpe on 1996-1997), model v2 and rule (one layer, top 10 + `base` on seeds 0-2), with every range at
+  least as wide and twice the points: 512 (the quick search had 256). Wider past each edge thesis_v3's US K = 30 winner
+  (sobol-076) sat on, and about a decade wider elsewhere:
+
+  | setting | quick | wide | thesis_v3 winner |
+  |---|---|---|---|
+  | `policy.hidden` | 16, 32, 64 | 16, 32, 64, 128, 256 | 64 |
+  | `training.epochs` | 10, 20, 30, 45, 60 | 3, 5, 10, 20, 30, 45, 60 | 10 |
+  | `model.lambda_ridge` | 1e-5 - 1e-2 | 1e-7 - 1e-2 | 2.02e-5 |
+  | `policy.lambda_squash` | 1e-4 - 1e-2 | 1e-5 - 0.1 | 0.0068 |
+  | `objective.lambda_var` | 0.1 - 300 | 0.01 - 1000 | 10.5 |
+  | `policy.input_scale` | 0.3 - 300 | 0.1 - 1000 | 39.4 |
+  | `model.score_std_target` | 0.3 - 3 (off 25%) | 0.1 - 10 (off 25%) | 0.837 |
+  | `training.lr` | 3e-4 - 3e-2 | 1e-4 - 0.1 | 0.0085 |
+  | `training.weight_decay` | 5e-3 - 0.5 | 1e-3 - 1 | 0.0453 |
+  | `policy.dropout` | 0 - 0.3 | 0 - 0.5 | 0.1 |
+  | `model.embedding_dim` | 16, 32, 64 | 8, 16, 32, 64, 128 | 32 |
+  | batch days, input normalise, kernel init, layers (1) | | unchanged | |
+
+  A new Sobol draw: sobol-i is not the quick search's sobol-i, so there is no reproduction check by cid. The thesis_v3
+  winner is the named finalist `v3_headline` instead (its values = review tier 1's block `v3_us_K30`). A Sobol draw of
+  512 starts with the draw of 256 (scipy, same seed; checked), so sobol-0..255 are the 256-point search of this space.
+  `eval_epochs` adds 5, since epochs now start at 3.
+- **Rows**, 1998-2021, seeds 0-1, split by years (each year its own job, then `merge_year_runs.py`; section 11),
+  returns after 5bp / 1bp: `us_attention_wide_K30`, the winner; and `us_attention_headline_K30`, the comparison: the US
+  K = 30 headline values (thesis_v3's `us_attention_t4q_K30`) split the same way on the same machine. A split run seeds
+  once per year process, so it is not the sequential run number for number (run_matrix.py's docstring): the wide row is
+  compared with this headline row only, paired by seed, and this row against thesis_v3's sequential seeds 0-1 says what
+  splitting moves on the headline.
+
+**Size.** No run has trained the new settings, so their cost was measured (2026-12-07): the search's own `train_window`
+and `score` on a synthetic panel with the US first window's shape (2,022 days 1990-1997, 500 slots, 1,100 pool names,
+39 characteristics, fixed window with returns history, halts closed), 2 threads, one setting at a time, scaled to the
+m7i by thesis_v3's logged times. Seconds per epoch against the quick search's reference point (hidden 32, attention dim
+32, batch 125, window_vol), median of runs, noise about 6%:
+
+| setting | relative epoch | peak memory above the reference |
+|---|---|---|
+| hidden 8 / 16 / 64 / 128 / 256 | 0.93 / 1.07 / 1.61 / 3.6 / 9.5 | 0 / 0 / +0.2 / +0.5 / +1.2 GB |
+| attention dim 8 / 16 / 64 / 128 | 1.18 / 1.14 / 1.34 / 1.39 | under 0.1 GB |
+| batch 42 / 63 / 250 days | 1.38 / 1.23 / 1.16 | under 0.1 GB |
+| lookback 20 / 60 (not searched) | 0.97 / 1.26 | +0.1 GB |
+| input_normalise none | 0.83 | |
+| 2 LongConv layers at hidden 16 / 32 / 64 (not searched) | 6.3 / 13.8 / 35 | +2.5 / +6 GB at 32 / 64 |
+
+A trial is epochs x epoch + one validation score per learning-curve point; settings add (checked on six combinations:
+within 16% for every hidden-128/256 one, up to +45% over for cheap ones, i.e. conservative). One scale factor takes
+container seconds to m7i seconds under full load (46 jobs x 2 threads): 2.38 from thesis_v3's `us_t4q_K30` (17.1
+process-hours over 282 trials, the same 256 points regenerated), 2.43 independently from the 2026-11-08 Table 4 search
+(one-layer trials 17 of its 219 process-hours); the model puts 92.7% of that search in its 2-layer trials against 92.2%
+logged, so the scale holds for compute-heavy settings too. Single trials are noisier (sobol-076 76 s modelled, 87 s
+logged; `base` 118 s, 178 s logged). A run is 24 x (epochs x epoch x 1.34, the 8-year window's days over the search's
+6, + a yearly overhead), the overhead fitted so that sobol-076 gives thesis_v3's 50.9 minutes. Allow +-25% on the
+totals.
+
+Compute by space, m7i process-hours (the points + `base`; 25 finalist trials; rows = 2 winner runs + 2 headline runs,
+sequential; ranges over the unknown winner: finalists and rows as the draw's median candidate / its 90th percentile):
+
+| space | search | finalists | trial mean / longest | one run of the winner | rows | total | worker peak |
+|---|---|---|---|---|---|---|---|
+| quick (thesis_v3, for scale) | 15.8 | 1.4-3.1 | 3.7 / 10 min | 1.9-3.8 h | 5.6-9.3 | 23-28 | 2.9 GB |
+| wide log ranges only, quick's choices | 15.8 | 1.4-3.1 | 3.7 / 10 min | 1.9-3.8 h | 5.6-9.3 | 23-28 | 2.9 GB |
+| wide, 128 points | 15.5 | 2.5-12.8 | 7.2 / 46 min | 2.0-9.7 h | 5.7-21.1 | 24-49 | 3.8 GB |
+| wide, 256 points | 30.4 | 2.5-14.6 | 7.1 / 46 min | 1.9-9.5 h | 5.6-20.7 | 38-66 | 3.8 GB |
+| **wide, 512 points** (this search) | **60.7** | **2.5-15.4** | **7.1 / 47 min** | **1.9-9.7 h** | **5.5-21.2** | **69-97** | **3.8 GB** |
+| wide without hidden 256 | 15.9 | 1.4-5.9 | 3.7 / 19 min | 1.5-4.5 h | 4.7-10.8 | 22-33 | 3.2 GB |
+| wide + lookback 20 / 30 / 60 | 30.8 | 2.5-15.0 | 7.2 / 47 min | 2.0-9.8 h | 5.7-21.4 | 39-67 | 3.8 GB |
+| wide + 2 layers (Table 4) | ~1,500 | 120-1,900 | 6 h / days | 5 h to weeks | | > 1,600 | 8 GB |
+
+Hidden 256 is half the wide search's compute (56%) and its longest trials (hidden 256, 60 epochs, 46 minutes); a winner
+with it trains for 1.4-25 hours a run (median 8; hidden 64, thesis_v3's, 0.4-6, and sobol-076 itself 0.85). The 2-layer
+row extrapolates the deeper stack above hidden 64 and is there to say no. Wall time is not proportional to points: on 44
+workers the search takes about as long as its longest trial, so 128 and 256 points both take ~0.8 h and 512 take 1.4 h.
+Split by years, the rows add a panel load per year job (1 minute, +1.6 process-hours): this matrix is **70-99 m7i
+process-hours**.
+
+**Machine**, wall = 0.75 h of setup, smoke and packing + the search (longest-first schedule of the modelled trials on
+44 workers) + the finalists (as long as the longest finalist, 0.3-0.8 h) + the winner's 48 year jobs (one round on
+`--jobs 48`: one year's refit plus its panel load, 0.15-0.47 h, 1.1 h if the dearest point of the draw won) + the
+merges; the headline's 48 year jobs run in the 4 slots beside the search (0.6 h, inside it). 48 jobs x 2 threads fill
+the 96 vCPU (the scale was calibrated at 46 x 2; within the +-25%). Prices: AWS price file of
+2026-12-03 (eu-north-1, Linux, on-demand); Spot from the feed reading of sections 24-26 (2026-11-21, unchanged
+2026-12-03), and for the 48xlarge the Spot Instance Advisor's average saving (2026-12-07). Read the console before
+launching.
+
+| machine | --jobs | search workers | search | wall | on-demand | Spot | interruptions |
+|---|---|---|---|---|---|---|---|
+| c7i.12xlarge (48 vCPU, 96 GiB) | 24 | 18 (memory) | 3.4 h | 4.7-5.8 h | $2.29/h, $11-13 | $0.56/h, $2.6-3.3 | 5-10% |
+| m7i.12xlarge (48 vCPU, 192 GiB) | 24 | 20 | 3.1 h | 4.4-5.5 h | $2.57/h, $11-14 | $0.90/h, $3.9-4.9 | < 5% |
+| c7i.24xlarge (96 vCPU, 192 GiB) | 48 | 39 (memory) | 1.6 h | 2.8-3.6 h | $4.59/h, $13-17 | $0.85/h, $2.4-3.1 | 10-15% |
+| **m7i.24xlarge (96 vCPU, 384 GiB)** | **48** | **44** | **1.4 h** | **2.6-3.4 h** | **$5.14/h, $13-18** | **$0.96/h, $2.5-3.3** | **< 5%** |
+| c7i / m7i.48xlarge (192 vCPU) | 96 | 82 / 92 | 0.8 h | 2.0-2.8 h | $9.17 / $10.28 per h, $18-29 | ~$2.1 / ~$2.7 per h, $4-8 | < 5% |
+
+The matrix holds 44 workers (the m7i.24xlarge); on another machine set the search's `workers` to the table's value
+before committing, or run_matrix caps it at `--jobs` and the memory budget is exceeded. The c7i machines are also short
+of memory if a hidden-256 point wins: its year jobs peak at ~4.3 GB (run_matrix books 3), 48 of them ~205 GB.
+
+Choice: **m7i.24xlarge, Spot, persistent, interruption behaviour Stop** (section 18), on-demand if Spot capacity is
+refused; Ubuntu 24.04 LTS, eu-north-1, 30 GiB gp3 root volume, encrypted (no PCA stage one); `--split-years --jobs 48
+--threads 2`. It is thesis_v3's machine type; its 384 GiB hold 44 workers at 4 GB (a hidden-256 worker peaks at ~3.8
+GB) beside the headline's year jobs, and 48 heavy year jobs after; it has the fewest Spot interruptions. Split, an
+interruption costs only the year jobs and search trials in flight (the search resumes from its `trials.jsonl`). A
+48xlarge finishes ~0.6 h sooner (the search halves; the rows are one round either way) for about twice the money.
+
+Sequential rows instead (no `--split-years`, the way thesis_v3 ran them): 4.4-12.7 h on the m7i.24xlarge (Spot
+$4.2-12, on-demand $22-65), the critical path then being the winner's run, 1.9-9.7 h, and an interrupted run restarts
+from 1998. Not chosen (2026-12-07, Henrik): split is faster and its cost does not depend on the winner; the price is
+that the wide row compares with the split headline row, not with thesis_v3's sequential rows.
+
+Split runs need two script changes of 2026-12-07, both on this branch: `merge_year_runs.py` copies each year's
+`models/<year>.pt` into the merged run (the output check asks for them when `evaluation.save_models`, as in
+`us_headline_v2.yaml`; earlier merges, e.g. section 11's, lack them), and `check_matrix_outputs.py --list-run-dirs` lists
+the year runs a merged run came from, so `spot_resume.sh` packs them too.
+
+On the laptop, from the branch, committed and pushed (the dry run must say 101 jobs):
+
+```powershell
+cd C:\Users\henri\Desktop\SSE\masterThesis\Code\dlsa-wide\attention-factors-europe
+$env:PYTHONPATH = "src"; $PY = "C:\Users\henri\miniconda3\envs\afe\python.exe"
+& $PY -m pytest -q tests\test_search_wide.py                                                     # "8 passed"
+& $PY scripts\run_matrix.py --matrix configs\search_wide_k30_matrix.yaml --split-years --dry-run --jobs 48 | Select-Object -First 1
+                                                                                                 # "101 jobs in the matrix, 101 to run ..."
+```
+
+Data: `afe_data.tar` and `SHA256SUMS` of the thesis_v3 bundle, and a `COMMIT` file naming this branch and commit.
+
+On the machine, clone, `sha256sum -c` and `cloud_setup.sh` as in `docs/rerun_thesis_v3.md` section 4, then:
+
+```bash
+cd ~/dlsa/attention-factors-europe; PY=~/afe-venv/bin/python
+$PY -m pytest --version || ~/afe-venv/bin/pip install -q pytest
+$PY -m pytest -q tests/test_search_wide.py                                         # "8 passed"
+$PY scripts/run_matrix.py --matrix configs/search_wide_k30_matrix.yaml --split-years --dry-run --jobs 48 | head -1   # 101 jobs
+$PY scripts/run_matrix.py --matrix configs/search_wide_k30_matrix.yaml --split-years --smoke --jobs 8   # "0 failed"
+ls runs/_smoke/*_merged/models                                                     # 1998.pt 1999.pt in each of the 2 merged runs
+bash scripts/spot_resume.sh install configs/search_wide_k30_matrix.yaml --split-years --jobs 48 --threads 2
+bash scripts/spot_resume.sh status                                                 # "active (running)"
+tail -n 2 runs/_matrix/search_wide/logs/search_us_wide_K30.log                     # one line per trial, [search i/513]
+```
+
+At the end the service writes the summaries, runs the output check into `runs/search_wide_outputs.txt` ("5 jobs checked,
+0 with problems"), packs the matrix directory and every run directory (merged runs and their year runs) into
+`~/search_wide.tgz` with its sha256, and shuts the machine down. Fetch as in section 25, then cancel the Spot request (terminate), check EC2 -> Volumes and Snapshots
+(licensed data on the disk), and release the Elastic IP if one was associated.
+
+What to read: the finalists table at the end of `search_us_wide_K30.log`, the winner's paired difference against
+`v3_headline` on seeds 0-2 (what widening bought on validation; is the winner on a new edge? did it come from
+sobol-256..511?); then `summary_by_spec.csv`, `us_attention_wide_K30` against `us_attention_headline_K30` paired by
+seed, and the headline row against thesis_v3's sequential `us_attention_t4q_K30` seeds 0-1 (what splitting moves).
+Two seeds say little on their own: thesis_v3's seed spread of the headline row is the yardstick.

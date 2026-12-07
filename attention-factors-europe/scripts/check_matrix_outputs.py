@@ -11,8 +11,9 @@ Per job, from the matrix's ledger (runs/_matrix/<name>/ledger.jsonl):
 - ensemble validations: metrics.json (with its choice), books.csv, trials.jsonl and one weights file
   per (candidate, seed).
 Prints one line per job with a problem and a count at the end; exit status 1 if anything is
-missing or a job has not finished. --list-run-dirs prints the run directories of the finished runs,
-relative to the repo's attention-factors-europe/, one per line, and checks nothing.
+missing or a job has not finished. --list-run-dirs prints the run directories of the finished runs (with the
+year runs a --split-years run was merged from), relative to the repo's attention-factors-europe/, one per line,
+and checks nothing.
 """
 
 from __future__ import annotations
@@ -76,6 +77,19 @@ def ensemble_problems(d: Path) -> list[str]:
     return out + ([] if "choice" in json.loads((d / "metrics.json").read_text()) else ["metrics.json has no choice"])
 
 
+def run_dirs(jobs: list, state: dict) -> list[str]:
+    """The finished runs' directories, and for a merged run (--split-years) the year runs it was merged from
+    (metrics.json "merged_from", in the same parent), so the year runs travel with it."""
+    out = []
+    for j in jobs:
+        if j.spec is not None and j.year is None and rm.finished(state.get(j.id)):
+            d = ROOT / state[j.id]["run_dir"]                         # the ledger may hold absolute paths
+            out.append(rm.rel(d))
+            merged = json.loads((d / "metrics.json").read_text()).get("merged_from", [])
+            out += [rm.rel(d.parent / name) for name in merged]
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--matrix", required=True)
@@ -89,9 +103,7 @@ def main():
     state = rm.ledger_state(out / "ledger.jsonl")
     jobs = rm.expand(matrix, args.groups, out, 2, args.smoke)
     if args.list_run_dirs:
-        for j in jobs:
-            if j.spec is not None and j.year is None and rm.finished(state.get(j.id)):
-                print(rm.rel(ROOT / state[j.id]["run_dir"]))      # the ledger may hold absolute paths
+        print("\n".join(run_dirs(jobs, state)))
         return
     bad, n = 0, 0
     for j in jobs:

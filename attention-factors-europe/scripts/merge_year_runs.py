@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -135,6 +136,7 @@ def merge_group(rs: list[dict], dry_run: bool, walk_forward: bool = False) -> No
     daily.to_csv(out / "oos_daily.csv", index=False)
     pd.concat([r["w"] for r in rs], ignore_index=True).to_parquet(out / "weights.parquet", index=False)
     merge_diagnostics(rs, out)
+    merge_models(rs, out)
     print(f"  -> {out}")
 
 
@@ -149,6 +151,16 @@ def merge_diagnostics(rs: list[dict], out: Path) -> None:
     logs = [r["dir"] / "train_log.csv" for r in rs if (r["dir"] / "train_log.csv").exists()]
     if logs:
         pd.concat([pd.read_csv(f) for f in logs], ignore_index=True).to_csv(out / "train_log.csv", index=False)
+
+
+def merge_models(rs: list[dict], out: Path) -> None:
+    """models/<year>.pt of every year (evaluation.save_models), so the merged run is complete on its own:
+    the output check and scripts/factor_replay.py read them there (added 2026-12-07; earlier merges lack them)."""
+    files = [f for r in rs for f in sorted((r["dir"] / "models").glob("*.pt"))]
+    if files:
+        (out / "models").mkdir(exist_ok=True)
+        for f in files:
+            shutil.copy2(f, out / "models" / f.name)
 
 
 def main():

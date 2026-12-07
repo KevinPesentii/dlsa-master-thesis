@@ -260,6 +260,17 @@ weaken a test to make code pass.
   is thesis_v3's own row rerun on the same machine. L = 504 starts training in 1991 (`sample.data_start`: the data
   begin in 1989), so its 1998 model has 7 years. Selects nothing, never a headline value. Results in
   `runs/_matrix/exp_pca_window`; docs/cloud_runs.md section 26.
+- Wide search, US, K = 30 (2026-12-07, Henrik, AFTER every thesis_v3 row had been seen): BACKGROUND RESEARCH, not a
+  thesis row. `configs/search_wide_k30_matrix.yaml` runs `configs/us_search_t4_wide.yaml` once: the quick search's 15
+  dimensions, window, model v2 and rule, each range at least as wide, wider past every edge thesis_v3's US K = 30 winner
+  sat on (hidden to 256, epochs from 3, ridge to 1e-7, squash to 0.1) and about a decade wider elsewhere; 512 points
+  of a new Sobol draw (sobol-i is not the quick search's), finalists top 10 + base + `v3_headline` (that winner) on
+  seeds 0-2. Rows on seeds 0-1, 1998-2021, run with `--split-years` (each year its own job, then a merge): the winner,
+  and the comparison `us_attention_headline_K30`, the headline values (thesis_v3's `us_attention_t4q_K30`) split the
+  same way on the same machine. A split run is not the sequential run number for number, so the wide row compares
+  with that row only. Selects nothing, never a headline value. Results in `runs/_matrix/search_wide`;
+  docs/cloud_runs.md section 27. For split runs, `merge_year_runs.py` now copies the yearly `models/<year>.pt` into
+  the merged run and `check_matrix_outputs.py --list-run-dirs` lists the year runs, so they are packed (2026-12-07).
 
 ## Trading costs: limits, not replication
 
